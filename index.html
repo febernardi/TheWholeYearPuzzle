@@ -1,0 +1,525 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>The Whole Year Puzzle - Peças corrigidas</title>
+  <style>
+    :root{
+      --bg:#0f172a; --panel:#111827; --card:#1f2937; --muted:#94a3b8; --text:#e5e7eb; --line:#334155;
+    }
+    *{box-sizing:border-box}
+    body{margin:0;font-family:Inter,system-ui,Arial,sans-serif;background:linear-gradient(180deg,#0b1220,#111827);color:var(--text)}
+    .wrap{max-width:1280px;margin:0 auto;padding:24px}
+    h1{margin:0 0 8px;font-size:32px}
+    p{margin:0 0 16px;color:var(--muted);line-height:1.45}
+    .layout{display:grid;grid-template-columns:1.2fr .95fr;gap:20px}
+    .card{background:rgba(17,24,39,.94);border:1px solid var(--line);border-radius:20px;padding:18px;box-shadow:0 12px 40px rgba(0,0,0,.25)}
+    .controls{display:grid;grid-template-columns:1fr 1fr 1fr 1fr;gap:10px;margin-bottom:16px}
+    select,button{
+      width:100%;background:#0b1220;color:var(--text);border:1px solid var(--line);border-radius:12px;padding:12px 14px;font-size:15px
+    }
+    button{cursor:pointer;transition:.18s transform,.18s background}
+    button:hover{transform:translateY(-1px);background:#111b2e}
+    .board{
+      display:grid;grid-template-columns:repeat(7,1fr);gap:6px;background:#0b1220;padding:10px;border-radius:16px;border:1px solid var(--line)
+    }
+    .cell{
+      touch-action: manipulation;
+      -webkit-tap-highlight-color: transparent;
+      aspect-ratio:1/1;border-radius:12px;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:15px;
+      user-select:none;border:1px solid #334155;background:#1e293b;text-align:center;padding:4px
+    }
+    .cell.invalid{visibility:hidden}
+    .cell.hidden{background:#3f3f46;color:#fff;border-style:dashed}
+    .cell.filled{color:#0b1220}
+    .cell.preview{
+      box-shadow: inset 0 0 0 3px rgba(255,255,255,.9);
+      opacity:.85;
+      transform:scale(.98);
+    }
+    .cell.preview-invalid{
+      box-shadow: inset 0 0 0 3px rgba(248,113,113,.95);
+      background: rgba(239,68,68,.18) !important;
+      color: var(--text);
+    }
+    .hint{font-size:13px;color:var(--muted);margin-top:10px;line-height:1.45}
+    .pieces{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+    .piece{border:1px solid var(--line);border-radius:16px;padding:10px;background:#0b1220;cursor:pointer}
+    .piece.selected{outline:2px solid #fff}
+    .mini{display:grid;gap:4px;width:max-content;margin:auto}
+    .mini-cell{width:22px;height:22px;border-radius:6px;background:#1e293b;border:1px solid #334155}
+    .row-actions{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
+    .status{margin-top:14px;padding:12px 14px;border-radius:12px;background:#0b1220;border:1px solid var(--line);color:#cbd5e1}
+    .legend{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+    .tag{display:inline-flex;align-items:center;gap:8px;border:1px solid var(--line);background:#0b1220;color:#cbd5e1;border-radius:999px;padding:7px 10px;font-size:13px}
+    .dot{width:12px;height:12px;border-radius:50%}
+    .small{font-size:12px;color:#94a3b8}
+    .ok{color:#86efac}.bad{color:#fca5a5}
+    
+    .celebration{
+      position:fixed; inset:0; display:none; align-items:center; justify-content:center;
+      background:rgba(15,23,42,.72); backdrop-filter: blur(4px); z-index:50;
+    }
+    .celebration.show{display:flex; animation:fadeIn .35s ease}
+    .celebration-card{
+      background:linear-gradient(180deg,#111827,#1f2937); border:1px solid #475569; border-radius:28px;
+      padding:28px 24px; text-align:center; max-width:520px; width:calc(100% - 32px);
+      box-shadow:0 24px 80px rgba(0,0,0,.35); position:relative; overflow:hidden;
+    }
+    .celebration h2{margin:0 0 8px; font-size:34px}
+    .celebration p{margin:0; color:#cbd5e1}
+    .burst{
+      position:absolute; width:10px; height:18px; border-radius:999px; opacity:.9;
+      animation:fall linear forwards;
+    }
+    .sparkle{
+      font-size:42px; margin-bottom:10px; animation:bob 1.2s ease-in-out infinite;
+    }
+    @keyframes fall{
+      from{transform:translateY(-120px) rotate(0deg)}
+      to{transform:translateY(110vh) rotate(540deg)}
+    }
+    @keyframes fadeIn{
+      from{opacity:0} to{opacity:1}
+    }
+    @keyframes bob{
+      0%,100%{transform:translateY(0)}
+      50%{transform:translateY(-6px)}
+    }
+
+    @media (max-width:900px){.layout{grid-template-columns:1fr}.controls{grid-template-columns:1fr 1fr}}
+  </style>
+</head>
+<body>
+<div class="wrap">
+  <h1>The Whole Year Puzzle 🧩📅</h1>
+  <p>Escolha o mês e o dia que devem ficar vazios. Para mudar a orientação de uma peça, basta clicar na própria peça. Cada clique faz a próxima rotação e, quando necessário, o espelhamento automático.</p>
+
+  <div class="layout">
+    <div class="card">
+      <div class="controls">
+        <select id="month"></select>
+        <select id="day"></select>
+        <button id="reset">Resetar</button>
+        <button id="check">Verificar</button>
+        
+      </div>
+      <div id="board" class="board"></div>
+      <div class="hint">
+        Selecione uma peça ao lado e, para mudar sua orientação, <b>basta clicar na própria peça</b>. Cada clique aplica a próxima rotação e, quando necessário, o espelhamento automático. Depois clique numa célula do tabuleiro para posicioná-la. No desktop há pré-visualização ao passar o mouse.<br>
+        Clique em uma peça já colocada no tabuleiro para removê-la. O objetivo é deixar só o mês e o dia escolhidos descobertos.
+      </div>
+      <div id="status" class="status">Pronto para jogar.</div>
+    </div>
+
+    <div class="card">
+      <h2 style="margin:0 0 10px">Peças</h2>
+      <div id="pieces" class="pieces"></div>
+      <div class="legend" id="legend"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+const boardRows = [
+  ['Jan','Feb','Mar','Apr','May','Jun', null],
+  ['Jul','Aug','Sept','Oct','Nov','Dec', null],
+  ['1','2','3','4','5','6','7'],
+  ['8','9','10','11','12','13','14'],
+  ['15','16','17','18','19','20','21'],
+  ['22','23','24','25','26','27','28'],
+  [null,null,'29','30','31',null,null],
+];
+
+// Peças extraídas do mapa colorido enviado pelo usuário.
+const pieces = [
+  {id:'0', color:'#ff6b6b', cells:[[0,0],[0,2],[1,0],[1,1],[1,2]]}, // vermelho coral
+  {id:'1', color:'#4ecdc4', cells:[[0,0],[0,1],[1,0],[1,1]]},       // turquesa
+  {id:'2', color:'#5dade2', cells:[[0,1],[1,0],[1,1],[1,2],[2,1]]}, // azul
+  {id:'3', color:'#af7ac5', cells:[[0,1],[1,0],[1,1],[2,0]]},       // roxo
+  {id:'4', color:'#f5b041', cells:[[0,0],[1,0],[1,1],[2,0]]},       // laranja
+  {id:'5', color:'#58d68d', cells:[[0,0],[1,0],[1,1],[1,2]]},       // verde
+  {id:'6', color:'#ec7063', cells:[[0,1],[1,0],[1,1],[2,0],[2,1]]}, // salmão
+  {id:'7', color:'#f4d03f', cells:[[0,0],[0,1],[1,0],[2,0],[3,0]]}, // amarelo
+  {id:'8', color:'#ff8cc6', cells:[[0,1],[0,2],[1,1],[2,0],[2,1]]}, // rosa
+];
+
+
+
+const transformRules = {
+  '0': { rotationsBeforeFlip: Infinity, canRotate: true, canFlip: false },
+  '1': { rotationsBeforeFlip: 0, canRotate: false, canFlip: false },
+  '2': { rotationsBeforeFlip: 0, canRotate: false, canFlip: false },
+  '3': { rotationsBeforeFlip: 2, canRotate: true, canFlip: true },
+  '4': { rotationsBeforeFlip: Infinity, canRotate: true, canFlip: false },
+  '5': { rotationsBeforeFlip: 4, canRotate: true, canFlip: true },
+  '6': { rotationsBeforeFlip: 4, canRotate: true, canFlip: true },
+  '7': { rotationsBeforeFlip: 4, canRotate: true, canFlip: true },
+  '8': { rotationsBeforeFlip: 2, canRotate: true, canFlip: true },
+};
+
+function applyTransformCycle(pieceId){
+  const rule = transformRules[pieceId] || { rotationsBeforeFlip: 4, canRotate: true, canFlip: true };
+  const piece = state[pieceId];
+
+  if(!rule.canRotate && !rule.canFlip){
+    statusEl.innerHTML = 'Peça <b>' + pieceId + '</b> é fixa e não precisa girar nem espelhar.';
+    return;
+  }
+
+  if(rule.canFlip && piece.rotateStep >= rule.rotationsBeforeFlip){
+    piece.cells = flip(piece.cells);
+    piece.rotateStep = 0;
+    piece.placed = null;
+    hoverCell = null;
+    statusEl.innerHTML = 'Peça <b>' + pieceId + '</b> espelhada automaticamente.';
+    return;
+  }
+
+  if(rule.canRotate){
+    piece.cells = rotate(piece.cells);
+    piece.rotateStep += 1;
+    piece.placed = null;
+    hoverCell = null;
+    statusEl.innerHTML = 'Peça <b>' + pieceId + '</b> rotacionada.';
+    return;
+  }
+
+  statusEl.innerHTML = 'Peça <b>' + pieceId + '</b> não possui transformação disponível.';
+}
+
+const monthSelect = document.getElementById('month');
+const daySelect = document.getElementById('day');
+const boardEl = document.getElementById('board');
+const piecesEl = document.getElementById('pieces');
+const statusEl = document.getElementById('status');
+const legendEl = document.getElementById('legend');
+let lastHoverKey = '';
+
+const months = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sept','Oct','Nov','Dec'];
+const today = new Date();
+const defaultMonth = months[today.getMonth()] || 'Apr';
+const defaultDay = String(today.getDate());
+
+let selectedPiece = '0';
+let state = {};
+let hoverCell = null;
+const isTouchDevice = window.matchMedia('(hover: none), (pointer: coarse)').matches;
+
+function normalize(cells){
+  const minR = Math.min(...cells.map(c => c[0]));
+  const minC = Math.min(...cells.map(c => c[1]));
+  return cells.map(([r,c]) => [r-minR,c-minC]).sort((a,b)=>a[0]-b[0] || a[1]-b[1]);
+}
+function rotate(cells){
+  const maxR = Math.max(...cells.map(c => c[0]));
+  return normalize(cells.map(([r,c]) => [c, maxR-r]));
+}
+function flip(cells){
+  const maxC = Math.max(...cells.map(c => c[1]));
+  return normalize(cells.map(([r,c]) => [r, maxC-c]));
+}
+function initState(){
+  state = {};
+  for(const p of pieces){ state[p.id] = { cells: normalize(p.cells), placed: null, rotateStep: 0 }; }
+}
+function key(r,c){ return r + ',' + c; }
+function boardHas(r,c){
+  return r>=0 && r<boardRows.length && c>=0 && c<boardRows[r].length && boardRows[r][c] !== null;
+}
+function hiddenKeys(){
+  const set = new Set();
+  for(let r=0;r<boardRows.length;r++){
+    for(let c=0;c<boardRows[r].length;c++){
+      const v = boardRows[r][c];
+      if(v && (v === monthSelect.value || v === daySelect.value)) set.add(key(r,c));
+    }
+  }
+  return set;
+}
+function occupiedMap(exceptId=null){
+  const map = new Map();
+  for(const p of pieces){
+    const pl = state[p.id].placed;
+    if(!pl || p.id === exceptId) continue;
+    for(const [dr,dc] of state[p.id].cells){ map.set(key(pl.r+dr, pl.c+dc), p.id); }
+  }
+  return map;
+}
+function canPlace(pieceId, r, c){
+  const hidden = hiddenKeys();
+  const occ = occupiedMap(pieceId);
+  for(const [dr,dc] of state[pieceId].cells){
+    const rr = r+dr, cc = c+dc;
+    if(!boardHas(rr,cc)) return false;
+    if(hidden.has(key(rr,cc))) return false;
+    if(occ.has(key(rr,cc))) return false;
+  }
+  return true;
+}
+function placePiece(pieceId, r, c){
+  const cells = state[pieceId].cells;
+  const first = cells.slice().sort((a,b) => (a[0]-b[0]) || (a[1]-b[1]))[0];
+  const anchorR = r - first[0];
+  const anchorC = c - first[1];
+  if(canPlace(pieceId, anchorR, anchorC)){
+    state[pieceId].placed = {r: anchorR, c: anchorC};
+    render();
+    return true;
+  }
+  return false;
+}
+function removePiece(pieceId){ state[pieceId].placed = null; render(); }
+function cellPieceAt(r,c){
+  for(const p of pieces){
+    const pl = state[p.id].placed;
+    if(!pl) continue;
+    for(const [dr,dc] of state[p.id].cells){
+      if(pl.r+dr===r && pl.c+dc===c) return p.id;
+    }
+  }
+  return null;
+}
+function isComplete(){
+  const hidden = hiddenKeys();
+  for(let r=0;r<boardRows.length;r++){
+    for(let c=0;c<boardRows[r].length;c++){
+      if(!boardHas(r,c)) continue;
+      const k = key(r,c);
+      if(hidden.has(k)) continue;
+      if(!cellPieceAt(r,c)) return false;
+    }
+  }
+  return true;
+}
+
+function getPlacementFromClick(pieceId, r, c){
+  const cells = state[pieceId].cells;
+  const first = cells.slice().sort((a,b) => (a[0]-b[0]) || (a[1]-b[1]))[0];
+  return { r: r - first[0], c: c - first[1] };
+}
+function getPreviewCells(pieceId, r, c){
+  const anchor = getPlacementFromClick(pieceId, r, c);
+  return state[pieceId].cells.map(([dr,dc]) => [anchor.r + dr, anchor.c + dc]);
+}
+function previewInfo(pieceId, r, c){
+  const cells = getPreviewCells(pieceId, r, c);
+  const ok = canPlace(pieceId, getPlacementFromClick(pieceId, r, c).r, getPlacementFromClick(pieceId, r, c).c);
+  return { cells, ok };
+}
+
+function renderBoard(){
+  boardEl.innerHTML = '';
+  const hidden = hiddenKeys();
+  let previewSet = new Set();
+  let previewOk = false;
+
+  if(!isTouchDevice && hoverCell && !cellPieceAt(hoverCell.r, hoverCell.c)){
+    const info = previewInfo(selectedPiece, hoverCell.r, hoverCell.c);
+    previewOk = info.ok;
+    previewSet = new Set(info.cells.filter(([rr,cc]) => boardHas(rr,cc)).map(([rr,cc]) => key(rr,cc)));
+  }
+
+  for(let r=0;r<boardRows.length;r++){
+    for(let c=0;c<7;c++){
+      const cell = document.createElement('div');
+      const val = boardRows[r][c];
+      if(val === null){
+        cell.className = 'cell invalid';
+        boardEl.appendChild(cell);
+        continue;
+      }
+
+      cell.className = 'cell';
+      cell.textContent = val;
+      cell.dataset.r = String(r);
+      cell.dataset.c = String(c);
+
+      const pid = cellPieceAt(r,c);
+      if(hidden.has(key(r,c))){
+        cell.classList.add('hidden');
+      } else if(pid){
+        cell.classList.add('filled');
+        cell.style.background = pieces.find(p=>p.id===pid).color;
+      } else if(previewSet.has(key(r,c))){
+        cell.classList.add(previewOk ? 'preview' : 'preview-invalid');
+        if(previewOk){
+          cell.style.background = pieces.find(p=>p.id===selectedPiece).color;
+        }
+      }
+
+      const handleCellAction = (event) => {
+        if(event){
+          event.preventDefault();
+          event.stopPropagation();
+        }
+
+        const existing = cellPieceAt(r,c);
+        if(existing){
+          removePiece(existing);
+          statusEl.innerHTML = 'Peça <b>' + existing + '</b> removida.';
+          return;
+        }
+
+        const ok = placePiece(selectedPiece, r, c);
+        statusEl.innerHTML = ok
+          ? 'Peça <b>' + selectedPiece + '</b> posicionada.'
+          : '<span class="bad">Não cabe aí.</span> Tente outra célula ou mude a orientação.';
+      };
+
+      cell.addEventListener('pointerup', handleCellAction);
+
+      if(!isTouchDevice){
+        cell.addEventListener('mouseenter', () => {
+          hoverCell = {r, c};
+          lastHoverKey = key(r,c);
+          renderBoard();
+        });
+        cell.addEventListener('mouseleave', () => {
+          hoverCell = null;
+          lastHoverKey = '';
+          renderBoard();
+        });
+      }
+
+      boardEl.appendChild(cell);
+    }
+  }
+}
+function renderPieces(){
+  piecesEl.innerHTML = '';
+  for(const p of pieces){
+    const box = document.createElement('div');
+    box.className = 'piece' + (selectedPiece===p.id ? ' selected' : '');
+    box.onclick = () => {
+      hoverCell = null;
+      if(selectedPiece === p.id){
+        applyTransformCycle(selectedPiece);
+      } else {
+        selectedPiece = p.id;
+        statusEl.innerHTML = 'Peça <b>' + selectedPiece + '</b> selecionada.';
+      }
+      render();
+    };
+
+    const head = document.createElement('div');
+    head.style.display = 'flex';
+    head.style.justifyContent = 'space-between';
+    head.style.alignItems = 'center';
+    head.style.marginBottom = '8px';
+    head.innerHTML = '<b>Peça ' + p.id + '</b><span class="small">' + (state[p.id].placed ? 'colocada' : 'solta') + '</span>';
+
+    const mini = document.createElement('div');
+    const cells = state[p.id].cells;
+    const maxR = Math.max(...cells.map(c=>c[0]));
+    const maxC = Math.max(...cells.map(c=>c[1]));
+    mini.className = 'mini';
+    mini.style.gridTemplateColumns = 'repeat(' + (maxC+1) + ', 22px)';
+
+    for(let r=0;r<=maxR;r++){
+      for(let c=0;c<=maxC;c++){
+        const d = document.createElement('div');
+        d.className = 'mini-cell';
+        if(cells.some(([rr,cc]) => rr===r && cc===c)){
+          d.style.background = p.color;
+          d.style.borderColor = 'transparent';
+        } else {
+          d.style.opacity = '.16';
+        }
+        mini.appendChild(d);
+      }
+    }
+    box.appendChild(head);
+    box.appendChild(mini);
+    piecesEl.appendChild(box);
+  }
+}
+function renderLegend(){
+  legendEl.innerHTML = '';
+  for(const p of pieces){
+    const tag = document.createElement('div');
+    tag.className = 'tag';
+    tag.innerHTML = '<span class="dot" style="background:' + p.color + '"></span> Peça ' + p.id;
+    legendEl.appendChild(tag);
+  }
+}
+function renderStatus(){
+  if(isComplete()){
+    statusEl.innerHTML = '<span class="ok"><b>Tabuleiro completo!</b></span> Ficaram vazios apenas <b>' + monthSelect.value + '</b> e <b>' + daySelect.value + '</b>.';
+    if(!celebrationShown){
+      celebrationShown = true;
+      launchConfetti();
+    }
+  } else {
+    celebrationShown = false;
+  }
+}
+function render(){ renderBoard(); renderPieces(); renderLegend(); renderStatus(); }
+
+
+for(const m of months){
+  const opt = document.createElement('option');
+  opt.value = m; opt.textContent = m;
+  if(m===defaultMonth) opt.selected = true;
+  monthSelect.appendChild(opt);
+}
+for(let d=1; d<=31; d++){
+  const opt = document.createElement('option');
+  opt.value = String(d); opt.textContent = d;
+  if(String(d)===defaultDay) opt.selected = true;
+  daySelect.appendChild(opt);
+}
+
+monthSelect.onchange = () => render();
+daySelect.onchange = () => render();
+document.getElementById('reset').onclick = () => {
+  
+let celebrationShown = false;
+
+function launchConfetti(){
+  const overlay = document.getElementById('celebration');
+  overlay.classList.add('show');
+  for(let i=0;i<120;i++){
+    const piece = document.createElement('div');
+    piece.className = 'burst';
+    piece.style.left = (Math.random()*100) + 'vw';
+    piece.style.top = '-30px';
+    piece.style.background = ['#fca5a5','#93c5fd','#86efac','#fcd34d','#c4b5fd','#f9a8d4'][i % 6];
+    piece.style.animationDuration = (2.2 + Math.random()*2.2) + 's';
+    piece.style.animationDelay = (Math.random()*0.5) + 's';
+    overlay.appendChild(piece);
+    setTimeout(() => piece.remove(), 5000);
+  }
+  setTimeout(() => overlay.classList.remove('show'), 2800);
+}
+
+
+
+initState();
+  hoverCell = null;
+  statusEl.innerHTML = 'Tabuleiro resetado.';
+  render();
+};
+document.getElementById('check').onclick = () => {
+  if(isComplete()){
+    statusEl.innerHTML = '<span class="ok"><b>Perfeito.</b></span> Tudo preenchido, exceto <b>' + monthSelect.value + '</b> e <b>' + daySelect.value + '</b>.';
+  } else {
+    statusEl.innerHTML = '<span class="bad"><b>Ainda não fechou.</b></span> Falta cobrir alguma área ou há peças fora do lugar.';
+  }
+};
+
+initState();
+render();
+</script>
+
+<div id="celebration" class="celebration">
+  <div class="celebration-card">
+    <div class="sparkle">🎉🧩✨</div>
+    <h2>Parabéns!</h2>
+    <p>Você encaixou todas as peças e fechou o quebra-cabeça.</p>
+  </div>
+</div>
+
+</body>
+</html>
